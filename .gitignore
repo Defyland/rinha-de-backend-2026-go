@@ -2,4 +2,5 @@ bin/
 dist/
 coverage.out
 *.test
-
+resources/official/*
+!resources/official/.gitkeep

@@ -1,59 +1,108 @@
 # rinha-de-backend-2026-go
 
-Bootstrap honesto em Go para estudar a Rinha de Backend 2026 sem fingir que a
-solucao ja existe.
+Estudo especializado em Go para a Rinha de Backend 2026.
 
-Referencia oficial: [zanfranceschi/rinha-de-backend-2026](https://github.com/zanfranceschi/rinha-de-backend-2026)
+Este repositorio nao tenta se vender como uma submissao competitiva. Ele
+implementa o contrato oficial de `POST /fraud-score`, com vetorizacao real de
+14 dimensoes, `k=5`, threshold fixo de `0.6` e testes executaveis, mas mantem
+uma busca exata em memoria como baseline de estudo.
 
-## O que este repositorio ja prova
+Fonte primaria usada para este repo:
 
-- Sobe um servidor HTTP minimo na porta `9999` por padrao.
-- Expoe `GET /ready` com resposta JSON e `POST /fraud-score` como placeholder
-  explicito com `501 Not Implemented`.
-- Tem testes automatizados do contrato bootstrap.
-- Tem CI para formatacao, `go vet` e testes.
+- [API.md](https://github.com/zanfranceschi/rinha-de-backend-2026/blob/main/docs/br/API.md)
+- [REGRAS_DE_DETECCAO.md](https://github.com/zanfranceschi/rinha-de-backend-2026/blob/main/docs/br/REGRAS_DE_DETECCAO.md)
+- [ARQUITETURA.md](https://github.com/zanfranceschi/rinha-de-backend-2026/blob/main/docs/br/ARQUITETURA.md)
+- [DATASET.md](https://github.com/zanfranceschi/rinha-de-backend-2026/blob/main/docs/br/DATASET.md)
+- [AVALIACAO.md](https://github.com/zanfranceschi/rinha-de-backend-2026/blob/main/docs/br/AVALIACAO.md)
+- [SUBMISSAO.md](https://github.com/zanfranceschi/rinha-de-backend-2026/blob/main/docs/br/SUBMISSAO.md)
 
-## O que este repositorio ainda nao prova
+## O que este repositorio prova hoje
 
-- Nenhuma regra real de deteccao de fraude.
-- Nenhuma indexacao ou busca vetorial.
-- Nenhuma topologia final com load balancer e duas instancias.
-- Nenhum `docker-compose.yml` de submissao, benchmark ou tuning de memoria/CPU.
+- Expoe `GET /ready` e `POST /fraud-score` na porta `9999`.
+- Implementa a vetorizacao oficial de 14 dimensoes, incluindo o sentinela `-1`
+  para `last_transaction: null`.
+- Calcula `fraud_score` com busca exata dos 5 vizinhos mais proximos e responde
+  `approved = fraud_score < 0.6`.
+- Carrega `normalization.json`, `mcc_risk.json` e um dataset de estudo derivado
+  dos exemplos oficiais.
+- Tem testes de unidade e contrato HTTP, CI, `docker-compose.yml`, load
+  balancer e duas instancias de API.
 
-## Como rodar em 5 minutos
+## O que este repositorio nao prova
+
+- Nao prova que a busca exata em memoria seja competitiva no dataset oficial de
+  3 milhoes de vetores.
+- Nao alega latencia, consumo de memoria ou score de competicao.
+- Nao usa o branch `submission`, porque a edicao 2026 ja terminou e este repo e
+  material de estudo/publicacao tecnica.
+
+## Rodar em 5 minutos
+
+Com o dataset de estudo default:
 
 ```bash
+make test
 go run ./cmd/rinha
 curl http://localhost:9999/ready
-curl -i -X POST http://localhost:9999/fraud-score
-go test ./...
+curl -sS http://localhost:9999/fraud-score \
+  -H 'Content-Type: application/json' \
+  -d '{"id":"tx-1329056812","transaction":{"amount":41.12,"installments":2,"requested_at":"2026-03-11T18:45:53Z"},"customer":{"avg_amount":82.24,"tx_count_24h":3,"known_merchants":["MERC-003","MERC-016"]},"merchant":{"id":"MERC-016","mcc":"5411","avg_amount":60.25},"terminal":{"is_online":false,"card_present":true,"km_from_home":29.2331036248},"last_transaction":null}'
 ```
 
-Se precisar mudar a porta localmente:
+Resposta esperada do exemplo legitimo:
+
+```json
+{"approved":true,"fraud_score":0}
+```
+
+## Usar os recursos oficiais completos
+
+Baixe os arquivos oficiais:
 
 ```bash
-PORT=3000 go run ./cmd/rinha
+make fetch-official-resources
 ```
 
-## Como avaliar rapido
+Rode a API apontando para `resources/official/`:
 
-1. Leia [docs/competition-constraints.md](docs/competition-constraints.md).
-2. Leia [docs/architecture.md](docs/architecture.md).
-3. Rode `go test ./...`.
-4. Confirme que `POST /fraud-score` falha de forma honesta com `501`.
+```bash
+FRAUD_RESOURCES_DIR=resources/official go run ./cmd/rinha
+```
 
-## Arquitetura atual
+Observacao importante: esse repo continua usando busca exata. Portanto, apontar
+para `references.json.gz` torna o contrato mais fiel ao material oficial, mas
+nao transforma este repo em uma submissao otimizada.
 
-- `cmd/rinha/main.go`: bootstrap do processo HTTP.
-- `internal/bootstrapapi/handler.go`: contrato HTTP minimo do bootstrap.
-- `internal/bootstrapapi/handler_test.go`: prova executavel da superficie atual.
+## Topologia de revisao
 
-Detalhes e tradeoffs estao em [docs/architecture.md](docs/architecture.md) e
-[docs/decisions.md](docs/decisions.md).
+Topologia estilo Rinha para revisao tecnica local:
 
-## Limites conhecidos
+```bash
+docker compose up --build
+curl http://localhost:9999/ready
+docker compose down
+```
 
-- Este repo ainda nao esta pronto para submissao.
-- O endpoint `POST /fraud-score` existe apenas para deixar o gap explicito.
-- O desenho final de vetores, cache e regras de fraude depende da leitura
-  integral do material oficial.
+- O `docker-compose.yml` mantem `bridge`, `linux/amd64`, load balancer e duas
+  APIs.
+- Nao ha surface de Railway neste repo. Para esta asset, isso seria deploy
+  theater: a topologia principal relevante e o `docker-compose`.
+
+## Verificacao
+
+```bash
+make verify
+make docker-config
+```
+
+## Arquitetura
+
+- [docs/architecture.md](docs/architecture.md): boundaries de HTTP,
+  vetorizacao, busca e scoring.
+- [docs/competition-constraints.md](docs/competition-constraints.md): contrato
+  oficial consolidado e o que este repo faz com ele.
+- [docs/decisions.md](docs/decisions.md): decisoes, pros, cons e consequencias.
+
+## Licenca
+
+[MIT](LICENSE)
